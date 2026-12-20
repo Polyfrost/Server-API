@@ -6,9 +6,6 @@ import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
-import net.md_5.bungee.config.Configuration;
-import net.md_5.bungee.config.ConfigurationProvider;
-import net.md_5.bungee.config.YamlConfiguration;
 import net.md_5.bungee.event.EventHandler;
 import net.md_5.bungee.event.EventPriority;
 import org.polyfrost.oneclient.api.OneClient;
@@ -65,9 +62,10 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
                     Files.copy(in, file.toPath());
                 }
             }
-            Configuration config = ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
-            server.setDefaultOptions(options(file));
-            permission = config.getString("permission", "").trim();
+            Map<?, ?> config = load(file);
+            server.setDefaultOptions(options(config));
+            Object node = config.get("permission");
+            permission = node == null ? "" : node.toString().trim();
             return true;
         } catch (YAMLException | IllegalArgumentException e) {
             getLogger().severe("Ignoring the changes in config.yml: " + e.getMessage());
@@ -78,19 +76,23 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
     }
 
     // Bungee's Configuration splits every lookup on dots, so option keys like nametag.enabled are read from the raw YAML
-    private static Map<String, Object> options(File file) throws IOException {
-        Object root;
+    private static Map<?, ?> load(File file) throws IOException {
         try (Reader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
-            root = new Yaml().load(reader);
+            Object root = new Yaml().load(reader);
+            if (!(root instanceof Map)) {
+                throw new IllegalArgumentException("the file must be key: value pairs");
+            }
+            return (Map<?, ?>) root;
+        }
+    }
+
+    private static Map<String, Object> options(Map<?, ?> config) {
+        Object node = config.get("options");
+        if (node != null && !(node instanceof Map)) {
+            throw new IllegalArgumentException("options must be key: value pairs");
         }
         Map<String, Object> options = new LinkedHashMap<>();
-        if (root instanceof Map) {
-            Object node = ((Map<?, ?>) root).get("options");
-            if (node != null && !(node instanceof Map)) {
-                throw new IllegalArgumentException("options must be key: value pairs");
-            }
-            flatten("", node, options);
-        }
+        flatten("", node, options);
         return options;
     }
 

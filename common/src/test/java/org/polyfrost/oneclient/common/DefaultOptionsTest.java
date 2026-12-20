@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,6 +28,7 @@ class DefaultOptionsTest {
     private static final UUID PLAYER = UUID.randomUUID();
 
     private final List<Packet> sent = new ArrayList<>();
+    private Runnable onSend = () -> {};
     private final OneClientServer server = new OneClientServer(new ServerPlatform() {
         @Override
         public PlatformLogger getLogger() {
@@ -41,6 +43,7 @@ class DefaultOptionsTest {
         @Override
         public void sendPluginMessage(UUID player, byte[] data) {
             sent.add(Protocol.CLIENTBOUND.decode(data));
+            onSend.run();
         }
     });
 
@@ -70,6 +73,16 @@ class DefaultOptionsTest {
         sent.clear();
         server.handleChannelRegistered(PLAYER);
         assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    void protocolOnePlayerWhoQuitsDuringTheHandshakeDoesNotJoin() {
+        receive(new ServerboundHello(1, "1", "26.3"));
+        assertTrue(server.isOneClient(PLAYER));
+
+        onSend = () -> server.handleQuit(PLAYER);
+        receive(new ServerboundHello(1, "1", "26.3"));
+        assertFalse(server.isOneClient(PLAYER));
     }
 
     @Test

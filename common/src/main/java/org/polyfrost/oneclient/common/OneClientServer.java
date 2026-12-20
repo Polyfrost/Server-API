@@ -49,16 +49,7 @@ public final class OneClientServer implements OneClientApi {
         if (packet instanceof ServerboundHello) {
             handleHello(uniqueId, name, (ServerboundHello) packet);
         } else if (packet instanceof ServerboundCapabilities) {
-            ConnectedPlayer player;
-            // Locked so a quit on another thread finds the player either still pending or already joined
-            synchronized (this) {
-                ServerboundHello hello = pending.remove(uniqueId);
-                if (hello == null) {
-                    return;
-                }
-                player = join(uniqueId, name, hello, ((ServerboundCapabilities) packet).getKeys());
-            }
-            eventBus.post(new OneClientPlayerJoinEvent(player));
+            join(uniqueId, name, ((ServerboundCapabilities) packet).getKeys());
         }
     }
 
@@ -138,21 +129,27 @@ public final class OneClientServer implements OneClientApi {
 
     private void handleHello(UUID uniqueId, String name, ServerboundHello hello) {
         handleQuit(uniqueId);
-        if (hello.getProtocolVersion() >= FIRST_CAPABILITIES_VERSION) {
-            pending.put(uniqueId, hello);
-        }
+        pending.put(uniqueId, hello);
         sendPacket(uniqueId, new ClientboundWelcome(Protocol.VERSION, platform.getApiVersion()));
         if (hello.getProtocolVersion() < FIRST_CAPABILITIES_VERSION) {
-            eventBus.post(new OneClientPlayerJoinEvent(join(uniqueId, name, hello, Collections.<String>emptySet())));
+            join(uniqueId, name, Collections.<String>emptySet());
         }
     }
 
-    private synchronized ConnectedPlayer join(UUID uniqueId, String name, ServerboundHello hello, Set<String> capabilities) {
-        ConnectedPlayer player = new ConnectedPlayer(this, uniqueId, name, hello.getProtocolVersion(),
-            hello.getClientVersion(), hello.getMinecraftVersion(), capabilities);
-        players.put(uniqueId, player);
-        player.setOptions(defaultOptions);
-        return player;
+    private void join(UUID uniqueId, String name, Set<String> capabilities) {
+        ConnectedPlayer player;
+        // Locked so a quit on another thread finds the player either still pending or already joined
+        synchronized (this) {
+            ServerboundHello hello = pending.remove(uniqueId);
+            if (hello == null) {
+                return;
+            }
+            player = new ConnectedPlayer(this, uniqueId, name, hello.getProtocolVersion(),
+                hello.getClientVersion(), hello.getMinecraftVersion(), capabilities);
+            players.put(uniqueId, player);
+            player.setOptions(defaultOptions);
+        }
+        eventBus.post(new OneClientPlayerJoinEvent(player));
     }
 
     @Override
