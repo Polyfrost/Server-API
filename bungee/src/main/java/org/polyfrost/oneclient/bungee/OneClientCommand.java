@@ -32,7 +32,7 @@ final class OneClientCommand extends Command {
                 if (plugin.reload()) {
                     send(sender, ChatColor.AQUA + "OneClient server API config reloaded.");
                 } else {
-                    send(sender, ChatColor.RED + "Invalid options in config.yml, see the console. The previous options stay active.");
+                    send(sender, ChatColor.RED + "Invalid config.yml, see the console. The previous settings stay active.");
                 }
                 break;
             default:

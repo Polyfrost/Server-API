@@ -15,6 +15,7 @@ import org.polyfrost.oneclient.api.OneClient;
 import org.polyfrost.oneclient.common.OneClientServer;
 import org.polyfrost.oneclient.common.protocol.Protocol;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.YAMLException;
 
 import java.io.File;
 import java.io.IOException;
@@ -53,7 +54,7 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
     }
 
     /**
-     * @return false if the {@code options} section is invalid, which keeps the previous options
+     * @return false if config.yml is invalid, which keeps the previous settings
      */
     boolean reload() {
         File file = new File(getDataFolder(), "config.yml");
@@ -65,11 +66,11 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
                 }
             }
             Configuration config = ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
-            permission = config.getString("permission", "").trim();
             server.setDefaultOptions(options(file));
+            permission = config.getString("permission", "").trim();
             return true;
-        } catch (IllegalArgumentException e) {
-            getLogger().severe("Ignoring the options in config.yml: " + e.getMessage());
+        } catch (YAMLException | IllegalArgumentException e) {
+            getLogger().severe("Ignoring the changes in config.yml: " + e.getMessage());
             return false;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to load " + file, e);

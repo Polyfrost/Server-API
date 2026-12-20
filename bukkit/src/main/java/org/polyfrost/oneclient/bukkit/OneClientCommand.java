@@ -31,7 +31,7 @@ final class OneClientCommand implements CommandExecutor {
                 if (plugin.reload()) {
                     sender.sendMessage(ChatColor.AQUA + "OneClient server API config reloaded.");
                 } else {
-                    sender.sendMessage(ChatColor.RED + "Invalid options in config.yml, see the console. The previous options stay active.");
+                    sender.sendMessage(ChatColor.RED + "Invalid config.yml, see the console. The previous settings stay active.");
                 }
                 return true;
             default:

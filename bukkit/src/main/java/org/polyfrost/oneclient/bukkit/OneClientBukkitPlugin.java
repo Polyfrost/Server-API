@@ -59,23 +59,23 @@ public final class OneClientBukkitPlugin extends JavaPlugin implements Listener,
     }
 
     /**
-     * @return false if config.yml is invalid, which keeps the previous options
+     * @return false if config.yml is invalid, which keeps the previous settings
      */
     boolean reload() {
         // reloadConfig only logs a YAML error and leaves an empty config, which would reset every option
         YamlConfiguration config = new YamlConfiguration();
         try {
             config.load(new File(getDataFolder(), "config.yml"));
+            server.setDefaultOptions(options(config));
 
             List<UUID> holders = new ArrayList<>();
             for (OneClientPlayer player : server.getPlayers()) {
                 holders.add(player.getUniqueId());
             }
             permissions.setNode(config.getString("permission", ""), holders);
-            server.setDefaultOptions(options(config));
             return true;
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
-            getLogger().severe("Ignoring the options in config.yml: " + e.getMessage());
+            getLogger().severe("Ignoring the changes in config.yml: " + e.getMessage());
             return false;
         }
     }

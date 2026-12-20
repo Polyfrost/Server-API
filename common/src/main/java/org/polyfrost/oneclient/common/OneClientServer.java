@@ -49,16 +49,25 @@ public final class OneClientServer implements OneClientApi {
         if (packet instanceof ServerboundHello) {
             handleHello(uniqueId, name, (ServerboundHello) packet);
         } else if (packet instanceof ServerboundCapabilities) {
-            ServerboundHello hello = pending.remove(uniqueId);
-            if (hello != null) {
-                join(uniqueId, name, hello, ((ServerboundCapabilities) packet).getKeys());
+            ConnectedPlayer player;
+            // Locked so a quit on another thread finds the player either still pending or already joined
+            synchronized (this) {
+                ServerboundHello hello = pending.remove(uniqueId);
+                if (hello == null) {
+                    return;
+                }
+                player = join(uniqueId, name, hello, ((ServerboundCapabilities) packet).getKeys());
             }
+            eventBus.post(new OneClientPlayerJoinEvent(player));
         }
     }
 
     public void handleQuit(UUID uniqueId) {
-        pending.remove(uniqueId);
-        ConnectedPlayer player = players.remove(uniqueId);
+        ConnectedPlayer player;
+        synchronized (this) {
+            pending.remove(uniqueId);
+            player = players.remove(uniqueId);
+        }
         if (player != null) {
             eventBus.post(new OneClientPlayerQuitEvent(player));
         }
@@ -134,18 +143,16 @@ public final class OneClientServer implements OneClientApi {
         }
         sendPacket(uniqueId, new ClientboundWelcome(Protocol.VERSION, platform.getApiVersion()));
         if (hello.getProtocolVersion() < FIRST_CAPABILITIES_VERSION) {
-            join(uniqueId, name, hello, Collections.<String>emptySet());
+            eventBus.post(new OneClientPlayerJoinEvent(join(uniqueId, name, hello, Collections.<String>emptySet())));
         }
     }
 
-    private void join(UUID uniqueId, String name, ServerboundHello hello, Set<String> capabilities) {
+    private synchronized ConnectedPlayer join(UUID uniqueId, String name, ServerboundHello hello, Set<String> capabilities) {
         ConnectedPlayer player = new ConnectedPlayer(this, uniqueId, name, hello.getProtocolVersion(),
             hello.getClientVersion(), hello.getMinecraftVersion(), capabilities);
-        synchronized (this) {
-            players.put(uniqueId, player);
-            player.setOptions(defaultOptions);
-        }
-        eventBus.post(new OneClientPlayerJoinEvent(player));
+        players.put(uniqueId, player);
+        player.setOptions(defaultOptions);
+        return player;
     }
 
     @Override
