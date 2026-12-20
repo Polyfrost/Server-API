@@ -6,20 +6,23 @@ import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
-import net.md_5.bungee.config.Configuration;
-import net.md_5.bungee.config.ConfigurationProvider;
-import net.md_5.bungee.config.YamlConfiguration;
 import net.md_5.bungee.event.EventHandler;
 import net.md_5.bungee.event.EventPriority;
 import org.polyfrost.oneclient.api.OneClient;
 import org.polyfrost.oneclient.common.OneClientServer;
 import org.polyfrost.oneclient.common.protocol.Protocol;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.YAMLException;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class OneClientBungeePlugin extends Plugin implements Listener {
     private OneClientServer server;
@@ -47,7 +50,10 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
         server = null;
     }
 
-    void reload() {
+    /**
+     * @return false if config.yml is invalid, which keeps the previous settings
+     */
+    boolean reload() {
         File file = new File(getDataFolder(), "config.yml");
         try {
             if (!file.exists()) {
@@ -56,10 +62,51 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
                     Files.copy(in, file.toPath());
                 }
             }
-            Configuration config = ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
-            permission = config.getString("permission", "").trim();
+            Map<?, ?> config = load(file);
+            server.setDefaultOptions(options(config));
+            Object node = config.get("permission");
+            permission = node == null ? "" : node.toString().trim();
+            return true;
+        } catch (YAMLException | IllegalArgumentException e) {
+            getLogger().severe("Ignoring the changes in config.yml: " + e.getMessage());
+            return false;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to load " + file, e);
+        }
+    }
+
+    // Bungee's Configuration splits every lookup on dots, so option keys like nametag.enabled are read from the raw YAML
+    private static Map<?, ?> load(File file) throws IOException {
+        try (Reader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+            Object root = new Yaml().load(reader);
+            if (!(root instanceof Map)) {
+                throw new IllegalArgumentException("the file must be key: value pairs");
+            }
+            return (Map<?, ?>) root;
+        }
+    }
+
+    private static Map<String, Object> options(Map<?, ?> config) {
+        Object node = config.get("options");
+        if (node != null && !(node instanceof Map)) {
+            throw new IllegalArgumentException("options must be key: value pairs");
+        }
+        Map<String, Object> options = new LinkedHashMap<>();
+        flatten("", node, options);
+        return options;
+    }
+
+    private static void flatten(String prefix, Object node, Map<String, Object> out) {
+        if (!(node instanceof Map)) {
+            return;
+        }
+        for (Map.Entry<?, ?> entry : ((Map<?, ?>) node).entrySet()) {
+            String key = prefix + entry.getKey();
+            if (entry.getValue() instanceof Map) {
+                flatten(key + ".", entry.getValue(), out);
+            } else {
+                out.put(key, entry.getValue());
+            }
         }
     }
 
