@@ -29,8 +29,11 @@ final class OneClientCommand extends Command {
                 }
                 break;
             case "reload":
-                plugin.reload();
-                send(sender, ChatColor.AQUA + "OneClient server API config reloaded.");
+                if (plugin.reload()) {
+                    send(sender, ChatColor.AQUA + "OneClient server API config reloaded.");
+                } else {
+                    send(sender, ChatColor.RED + "Invalid options in config.yml, see the console. The previous options stay active.");
+                }
                 break;
             default:
                 send(sender, ChatColor.RED + "Usage: /oneclient [list|reload]");

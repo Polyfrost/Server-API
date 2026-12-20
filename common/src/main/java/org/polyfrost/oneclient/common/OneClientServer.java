@@ -102,14 +102,20 @@ public final class OneClientServer implements OneClientApi {
         }
         Protocol.CLIENTBOUND.encode(new ClientboundSetOptions(next));
 
-        Map<String, Object> changes = new LinkedHashMap<>();
-        for (String key : defaultOptions.keySet()) {
-            changes.put(key, null);
-        }
-        changes.putAll(next);
-        defaultOptions = Collections.unmodifiableMap(next);
-        for (ConnectedPlayer player : players.values()) {
-            player.setOptions(changes);
+        Map<String, Object> removed = new LinkedHashMap<>();
+        // Locked so a joining player can't get the old defaults after the new ones
+        synchronized (this) {
+            for (String key : defaultOptions.keySet()) {
+                if (!next.containsKey(key)) {
+                    removed.put(key, null);
+                }
+            }
+            defaultOptions = Collections.unmodifiableMap(next);
+            for (ConnectedPlayer player : players.values()) {
+                // Two packets, because both together may be over the packet limits
+                player.setOptions(removed);
+                player.setOptions(next);
+            }
         }
     }
 
@@ -135,10 +141,9 @@ public final class OneClientServer implements OneClientApi {
     private void join(UUID uniqueId, String name, ServerboundHello hello, Set<String> capabilities) {
         ConnectedPlayer player = new ConnectedPlayer(this, uniqueId, name, hello.getProtocolVersion(),
             hello.getClientVersion(), hello.getMinecraftVersion(), capabilities);
-        players.put(uniqueId, player);
-        Map<String, Object> defaults = defaultOptions;
-        if (!defaults.isEmpty()) {
-            player.setOptions(defaults);
+        synchronized (this) {
+            players.put(uniqueId, player);
+            player.setOptions(defaultOptions);
         }
         eventBus.post(new OneClientPlayerJoinEvent(player));
     }

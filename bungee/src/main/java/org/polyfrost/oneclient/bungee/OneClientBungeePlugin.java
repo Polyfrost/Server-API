@@ -52,7 +52,10 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
         server = null;
     }
 
-    void reload() {
+    /**
+     * @return false if the {@code options} section is invalid, which keeps the previous options
+     */
+    boolean reload() {
         File file = new File(getDataFolder(), "config.yml");
         try {
             if (!file.exists()) {
@@ -64,6 +67,10 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
             Configuration config = ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
             permission = config.getString("permission", "").trim();
             server.setDefaultOptions(options(file));
+            return true;
+        } catch (IllegalArgumentException e) {
+            getLogger().severe("Ignoring the options in config.yml: " + e.getMessage());
+            return false;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to load " + file, e);
         }
@@ -77,7 +84,11 @@ public final class OneClientBungeePlugin extends Plugin implements Listener {
         }
         Map<String, Object> options = new LinkedHashMap<>();
         if (root instanceof Map) {
-            flatten("", ((Map<?, ?>) root).get("options"), options);
+            Object node = ((Map<?, ?>) root).get("options");
+            if (node != null && !(node instanceof Map)) {
+                throw new IllegalArgumentException("options must be key: value pairs");
+            }
+            flatten("", node, options);
         }
         return options;
     }

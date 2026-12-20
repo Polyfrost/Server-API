@@ -80,7 +80,8 @@ class DefaultOptionsTest {
         assertEquals(map("a", false), ((ClientboundSetOptions) sent.get(1)).getValues());
 
         server.setDefaultOptions(map("b", 2.5));
-        assertEquals(map("a", null, "b", 2.5), ((ClientboundSetOptions) sent.get(2)).getValues());
+        assertEquals(map("a", null), ((ClientboundSetOptions) sent.get(2)).getValues());
+        assertEquals(map("b", 2.5), ((ClientboundSetOptions) sent.get(3)).getValues());
     }
 
     @Test

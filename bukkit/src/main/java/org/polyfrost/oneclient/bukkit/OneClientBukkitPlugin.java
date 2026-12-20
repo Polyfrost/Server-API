@@ -1,6 +1,8 @@
 package org.polyfrost.oneclient.bukkit;
 
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -16,6 +18,8 @@ import org.polyfrost.oneclient.api.event.OneClientPlayerQuitEvent;
 import org.polyfrost.oneclient.common.OneClientServer;
 import org.polyfrost.oneclient.common.protocol.Protocol;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,25 +58,43 @@ public final class OneClientBukkitPlugin extends JavaPlugin implements Listener,
         server = null;
     }
 
-    void reload() {
-        reloadConfig();
+    /**
+     * @return false if config.yml is invalid, which keeps the previous options
+     */
+    boolean reload() {
+        // reloadConfig only logs a YAML error and leaves an empty config, which would reset every option
+        YamlConfiguration config = new YamlConfiguration();
+        try {
+            config.load(new File(getDataFolder(), "config.yml"));
 
-        List<UUID> holders = new ArrayList<>();
-        for (OneClientPlayer player : server.getPlayers()) {
-            holders.add(player.getUniqueId());
+            List<UUID> holders = new ArrayList<>();
+            for (OneClientPlayer player : server.getPlayers()) {
+                holders.add(player.getUniqueId());
+            }
+            permissions.setNode(config.getString("permission", ""), holders);
+            server.setDefaultOptions(options(config));
+            return true;
+        } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
+            getLogger().severe("Ignoring the options in config.yml: " + e.getMessage());
+            return false;
         }
-        permissions.setNode(getConfig().getString("permission", ""), holders);
+    }
 
+    private static Map<String, Object> options(YamlConfiguration config) {
         Map<String, Object> options = new LinkedHashMap<>();
-        ConfigurationSection section = getConfig().getConfigurationSection("options");
-        if (section != null) {
-            for (Map.Entry<String, Object> entry : section.getValues(true).entrySet()) {
-                if (!(entry.getValue() instanceof ConfigurationSection)) {
-                    options.put(entry.getKey(), entry.getValue());
-                }
+        ConfigurationSection section = config.getConfigurationSection("options");
+        if (section == null) {
+            if (config.isSet("options")) {
+                throw new IllegalArgumentException("options must be key: value pairs");
+            }
+            return options;
+        }
+        for (Map.Entry<String, Object> entry : section.getValues(true).entrySet()) {
+            if (!(entry.getValue() instanceof ConfigurationSection)) {
+                options.put(entry.getKey(), entry.getValue());
             }
         }
-        server.setDefaultOptions(options);
+        return options;
     }
 
     OneClientServer server() {
